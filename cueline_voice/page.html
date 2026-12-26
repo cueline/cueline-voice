@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Cueline Voice</title>
+<link rel="icon" href="data:,">
+<style nonce="CSP-NONCE">
+:root { color-scheme: light dark; --line: #8886; --accent: light-dark(#1f5fbf, #8ab8ff); --bad: light-dark(#a3261b, #ff9d92) }
+* { box-sizing: border-box }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 0 auto; padding: 2rem 1rem }
+h1 { font-size: 1.5rem; margin: 0 0 1.5rem }
+label { display: block; font-weight: 600; margin: 1rem 0 .3rem }
+textarea, select, input { width: 100%; font: inherit; padding: .6rem; border: 1px solid var(--line); border-radius: .5rem }
+textarea { min-height: 11rem; resize: vertical }
+.count { text-align: right; font-size: .875rem }
+#settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0 1rem; align-items: end }
+button, a { display: inline-block; font: inherit; font-weight: 600; margin: 1.2rem 0 0; padding: .6rem 1.2rem; border-radius: .5rem }
+button { border: 0; background: var(--accent); color: light-dark(#fff, #10203a); cursor: pointer }
+button:disabled { opacity: .5; cursor: default }
+a { color: var(--accent); border: 1px solid }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+::placeholder { color: inherit; opacity: .75 }
+summary { cursor: pointer; margin-top: 1rem }
+audio { width: 100%; margin-top: 1rem }
+#status { min-height: 1.5em; margin: 1rem 0 0 }
+#status.bad { color: var(--bad) }
+</style>
+</head>
+<body>
+<main>
+<h1>Cueline Voice</h1>
+<div id="fields">
+  <label for="voice" data-t="voice"></label><select id="voice"></select>
+  <label for="input" data-t="input"></label><textarea id="input" autocomplete="off" spellcheck="false" required aria-describedby="count"></textarea>
+  <div class="count" id="count"></div>
+  <details><summary data-t="settings"></summary><div id="settings"></div></details>
+  <button id="speak" data-t="speak" disabled></button>
+</div>
+<p id="status" role="status"></p>
+<div id="result" hidden><audio id="audio" controls></audio><a id="save" data-t="save"></a></div>
+</main>
+<script nonce="CSP-NONCE">
+const TEXTS = {
+  en: {
+    voice: "Voice", input: "Text to read", settings: "Settings", speed: "Speed", cfg: "Closeness to the voice", steps: "Quality steps",
+    seed: "Seed", speak: "Generate speech", save: "Save file", ready: "Ready.", done: "Done.",
+    working: "Generating speech. A long text can take several minutes.",
+    loading: "Loading the speech model first, usually under a minute. Then the speech is generated.",
+    offline: "The program is not answering. Check that its window is still open.",
+    unauthorized: "This page has lost its link to the program. Close it and start the program again: it opens a new page.",
+    model_not_ready: "The speech model is not installed yet. Close the program and double-click cueline-voice.cmd.",
+    unsupported_device: "This computer has no NVIDIA GPU that can run the program. The check command tells you what is missing.",
+    busy: "The program is busy with other texts. Try again in a moment.",
+    input_too_long: "The text is too long. Split it into parts.",
+    invalid_request: "The program did not accept this text or these settings. Check them and try again.",
+    engine_failed: "Generating failed. Close other programs that use the graphics card and try again. If it keeps failing, a file may be damaged: close the program and run bootstrap.ps1 again.",
+  },
+  pl: {
+    voice: "Głos", input: "Tekst do przeczytania", settings: "Ustawienia", speed: "Tempo", cfg: "Zgodność z głosem", steps: "Kroki jakości",
+    seed: "Ziarno", speak: "Wygeneruj mowę", save: "Zapisz plik", ready: "Gotowe do pracy.", done: "Gotowe.",
+    working: "Generuję mowę. Długi tekst może zająć kilka minut.",
+    loading: "Najpierw ładuję model mowy, zwykle krócej niż minutę. Potem powstanie nagranie.",
+    offline: "Program nie odpowiada. Sprawdź, czy jego okno jest nadal otwarte.",
+    unauthorized: "Ta strona straciła połączenie z programem. Zamknij ją i uruchom program ponownie: otworzy nową stronę.",
+    model_not_ready: "Model mowy nie jest jeszcze zainstalowany. Zamknij program i kliknij dwa razy cueline-voice.cmd.",
+    unsupported_device: "Ten komputer nie ma karty NVIDIA, na której program zadziała. Polecenie check powie, czego brakuje.",
+    busy: "Program zajmuje się innymi tekstami. Spróbuj za chwilę.",
+    input_too_long: "Tekst jest za długi. Podziel go na części.",
+    invalid_request: "Program nie przyjął tego tekstu albo ustawień. Sprawdź je i spróbuj ponownie.",
+    engine_failed: "Generowanie nie powiodło się. Zamknij inne programy używające karty graficznej i spróbuj ponownie. Jeśli błąd się powtarza, plik mógł się uszkodzić: zamknij program i uruchom ponownie bootstrap.ps1.",
+  },
+};
+const $ = id => document.getElementById(id);
+const lang = navigator.language.startsWith("pl") ? "pl" : "en", t = TEXTS[lang];
+document.documentElement.lang = lang;
+for (const el of document.querySelectorAll("[data-t]")) el.textContent = t[el.dataset.t];
+const code = location.hash.slice(1);
+if (code) history.replaceState(null, "", "/");
+const show = (key, bad) => { $("status").textContent = t[key] ?? t.engine_failed; $("status").className = bad ? "bad" : ""; };
+const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+const bytes = text => new TextEncoder().encode(text);
+async function hmac(secret, text) {
+  const key = await crypto.subtle.importKey("raw", bytes(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, bytes(text))));
+}
+// Another program could have taken over the port: the token goes only to the one that proves it knows it.
+async function proveServer() {
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(24)));
+  const answer = await fetch(`/health?nonce=${nonce}`).then(r => r.json()).catch(() => { throw "offline"; });
+  if (answer.proof !== await hmac(sessionStorage.token || "-", nonce)) throw "unauthorized";
+}
+async function api(path, body) {
+  await proveServer();
+  const headers = { Authorization: `Bearer ${sessionStorage.token ?? ""}`, "Content-Type": "application/json" };
+  const response = await fetch(path, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body) })
+    .catch(() => { throw "offline"; });
+  if (!response.ok) throw (await response.json().catch(() => ({}))).error?.code ?? "engine_failed";
+  return response;
+}
+const health = async () => (await api("/v1/health")).json();
+const count = () => { $("count").textContent = `${$("input").value.length} / ${$("input").maxLength}`; };
+// The address holds a one-time code, because the browser remembers addresses. Only its hash is sent,
+// so another program on the port cannot prove that it knows the code, and its token is refused.
+async function exchangeCode() {
+  const headers = { "Content-Type": "application/json" };
+  const codeHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(code))));
+  const response = await fetch("/token", { method: "POST", headers, body: JSON.stringify({ codeHash }) }).catch(() => { throw "offline"; });
+  if (!response.ok) throw "unauthorized";
+  const { token, proof } = (await response.json().catch(() => null)) ?? {};
+  if (!proof || proof !== await hmac(code, token)) throw "unauthorized";
+  sessionStorage.token = token;
+}
+async function prepare() {
+  if (code) await exchangeCode();
+  const state = await health(), { voices } = await (await api("/v1/audio/voices")).json();
+  for (const v of voices) $("voice").add(new Option(v.name, v.id));
+  for (const [id, { min, max, step, default: value }] of Object.entries(state.settings)) {
+    const label = document.createElement("label"), input = document.createElement("input");
+    Object.assign(input, { id, type: "number", min, max, step, placeholder: value, title: `${min} – ${max}` });
+    label.append(t[id], input);
+    $("settings").append(label);
+  }
+  $("input").maxLength = state.maxCharacters;
+  count();
+  const problem = !state.device ? "unsupported_device" : !state.ready ? "model_not_ready" : null;
+  show(problem ?? "ready", problem);
+  $("speak").disabled = !!problem;
+}
+$("input").oninput = count;
+$("settings").addEventListener("invalid", () => { $("settings").parentElement.open = true; }, true);  // else the error stays hidden
+$("speak").onclick = async () => {
+  if ([...$("fields").querySelectorAll("textarea, input")].some(field => !field.reportValidity())) return;
+  $("speak").disabled = true;
+  try {
+    show((await health()).loaded ? "working" : "loading");
+    const body = { input: $("input").value, voice: $("voice").value };
+    for (const field of $("settings").querySelectorAll("input")) if (field.value) body[field.id] = field.valueAsNumber;
+    const audio = await (await api("/v1/audio/speech", body)).blob();
+    URL.revokeObjectURL($("audio").src);
+    $("audio").src = $("save").href = URL.createObjectURL(audio);
+    $("save").download = `${body.voice}.wav`;
+    $("result").hidden = false;
+    show("done");
+  } catch (code) { show(code, true); }
+  $("speak").disabled = false;
+};
+prepare().catch(code => show(code, true));
+</script>
+</body>
+</html>

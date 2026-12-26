@@ -1,0 +1,6 @@
+__pycache__/
+
+# Recordings stay on your computer; only the built-in voices belong here.
+*.wav
+*.flac
+!/voices/cv-*.wav

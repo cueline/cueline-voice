@@ -1,0 +1,62 @@
+# uv.lock pins every version and checksum. After a change here, regenerate it and check it against OSV
+# and the GitHub advisories: OSV can miss some.
+
+[project]
+name = "cueline-voice"
+version = "0.1.0"
+requires-python = "==3.12.*"
+dependencies = [
+  "voxcpm==2.0.3",
+  "torch==2.15.0",
+  "soxr==1.2.0",
+  "audioseal==0.2.1",
+]
+
+[dependency-groups]  # only for development; setup leaves them out
+dev = ["mypy==2.5.0", "ruff==0.17.8"]
+
+# No [build-system]: the layout is flat, because bootstrap.ps1 runs the program from its folder before anything is installed.
+[tool.uv]
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+
+# voxcpm declares ~25 dependencies (gradio, funasr, modelscope, datasets...). This replaces its metadata with what
+# VoxCPM2 inference really imports; librosa and torchaudio are replaced by shims.py.
+[[tool.uv.dependency-metadata]]
+name = "voxcpm"
+version = "2.0.3"
+requires-dist = ["torch", "transformers", "einops", "huggingface-hub", "pydantic", "tqdm", "soundfile", "safetensors", "numpy"]
+
+[tool.uv.sources]
+torch = { index = "pytorch" }
+
+# A project in a parent folder must not change what gets installed.
+[tool.uv.workspace]
+members = []
+
+[[tool.uv.index]]
+name = "pytorch"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.ruff]
+line-length = 99
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "N", "BLE", "C90", "ASYNC", "S", "RUF"]
+ignore = [
+  "RUF001",  # Polish quotation marks and dashes are meant
+  "S310", "S603",  # they mark every download and process; addresses and programs are fixed in the code
+  "SIM905",  # a list of short words reads better as one text
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"cueline_voice/__main__.py" = ["E402"]  # the import path comes first
+
+[tool.mypy]
+strict = true
+files = ["cueline_voice"]
+
+[[tool.mypy.overrides]]  # heavy packages, only in the installed program
+module = ["audioseal.*", "numpy.*", "soundfile.*", "soxr.*", "torch.*", "voxcpm.*"]
+ignore_missing_imports = true
