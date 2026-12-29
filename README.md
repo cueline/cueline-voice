@@ -1,5 +1,5 @@
 # Cueline Voice
-Text to speech on your own computer, in seven languages, with twelve built-in synthetic voices. No account and no cloud: the network is used only to install the program. Use it from a page in your browser, from the command line, or from another program.
+Text to speech on your own computer, in eight languages, with twelve built-in synthetic voices. No account and no cloud: the network is used only to install the program. Use it from a page in your browser, from the command line, or from another program.
 
 | Sound | Voices |
 | --- | --- |
@@ -9,7 +9,7 @@ Text to speech on your own computer, in seven languages, with twelve built-in sy
 | Boy, girl | Henio (`cv-k1`), Marysia (`cv-k2`) |
 | Old man, old woman | Henryk (`cv-o1`), Jadwiga (`cv-o2`) |
 
-The voices speak Polish, American English, British English, German, French, Spanish, Italian and Russian. Each of the twelve characters keeps its name and sound and has a native-accent sample for each language. The accents were not checked by native speakers yet; tell us if one sounds wrong.
+The voices speak Polish, American English, British English, German, French, Spanish, Italian, Russian and Ukrainian. Each of the twelve characters keeps its name and sound and has a native-accent sample for each language. The speech model does not officially support Ukrainian: in our tests every voice misread a few words, so listen before you use it. The accents were not checked by native speakers yet; tell us if one sounds wrong.
 
 ## Requirements
 - 64-bit Windows on an Intel or AMD processor, 16 GB of memory
@@ -84,7 +84,7 @@ The body of a speech request is a JSON object with a `Content-Length` header; ch
 | --- | --- |
 | `input` | Required, up to 4096 characters; very short stanzas are read one by one, up to 100 parts |
 | `voice` | Required, a voice id |
-| `language` | `pl` (default), `en-US`, `en-GB`, `de`, `fr`, `es`, `it` or `ru`; `en` means `en-US`. It chooses the accent. The text must already be in that language: nothing is translated |
+| `language` | `pl` (default), `en-US`, `en-GB`, `de`, `fr`, `es`, `it`, `ru` or `uk`; `en` means `en-US`. It chooses the accent. The text must already be in that language: nothing is translated |
 | `response_format` | `wav` (default) or `flac` |
 | `speed` | 0.7 to 1.3, default 1.0 |
 | `cfg` | Closeness to the voice, 1.0 to 3.0, default 2.0 |
@@ -140,7 +140,7 @@ $uv = "$runtime\uv\uv.exe"
 & $uv run --locked mypy
 & $uv run --locked python -m unittest discover tests
 ```
-The file for a release is made from its commit: `git -c core.autocrlf=false archive --format=zip --prefix=cueline-voice-0.1.1/ -o cueline-voice-0.1.1.zip HEAD`.
+The file for a release is made from its commit: `git -c core.autocrlf=false archive --format=zip --prefix=cueline-voice-0.1.2/ -o cueline-voice-0.1.2.zip HEAD`.
 
 ## License
 The program and its voices: [MIT](LICENSE). Setup downloads other parts from their authors, each under its own license: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists them all. PyTorch comes with NVIDIA libraries under the [CUDA EULA](https://docs.nvidia.com/cuda/eula/index.html) and the [cuDNN license](https://docs.nvidia.com/cudnn/reference/eula).
