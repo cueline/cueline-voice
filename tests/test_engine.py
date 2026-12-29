@@ -10,13 +10,17 @@ from unittest import mock
 
 import numpy as np
 
-from cueline_voice import engine
+from cueline_voice import engine, shims
 from cueline_voice.speech import SpeechRequest
-from cueline_voice.voices import Voice
+from cueline_voice.voices import Sample, Voice
 
-VOICE = Voice("cv-f1", "Justyna", "Hi.", Path("f1.wav"), "r1")
+SAMPLES = {
+    "pl": Sample(Path("f1.wav"), "Cześć."),
+    "de": Sample(Path("f1.de.flac"), "Hallo."),
+}
+VOICE = Voice("cv-f1", "Justyna", SAMPLES, "r1")
 REQUEST = SpeechRequest(
-    VOICE, (("Hello there my friend.", 0),), "wav", speed=1.0, cfg=1.5, steps=7, seed=40
+    VOICE, "de", (("Hello there my friend.", 0),), "wav", speed=1.0, cfg=1.5, steps=7, seed=40
 )
 
 
@@ -42,6 +46,8 @@ class EngineTests(unittest.TestCase):
         voxcpm = types.SimpleNamespace(
             VoxCPM=mock.Mock(from_pretrained=mock.Mock(return_value=self.model))
         )
+        self.voxcpm2 = types.SimpleNamespace()
+        voxcpm_model = types.SimpleNamespace(voxcpm2=self.voxcpm2)
         soxr = types.SimpleNamespace(resample=lambda samples, *_, **__: samples)
         self.mark = np.full((1, 1, 1000), 0.001, dtype=np.float32)
         self.torch.cat.return_value.__mul__.return_value.cpu.return_value.numpy = lambda: self.mark
@@ -51,6 +57,7 @@ class EngineTests(unittest.TestCase):
                 {
                     "torch": self.torch,
                     "voxcpm": voxcpm,
+                    "voxcpm.model": voxcpm_model,
                     "soxr": soxr,
                     "audioseal": mock.MagicMock(),
                     "audioseal.loader": mock.MagicMock(),
@@ -77,10 +84,11 @@ class EngineTests(unittest.TestCase):
                 sent["inference_timesteps"],
                 sent["prompt_text"],
                 sent["prompt_wav_path"],
+                sent["reference_wav_path"],
             ),
-            (1.5, 7, "Hi.", "f1.wav"),
+            (1.5, 7, "Hallo.", "f1.de.flac", "f1.de.flac"),
         )
-        self.assertEqual(sent["min_len"], 7)  # 18 letters, at most 15 a second, 0.16 s a token
+        self.assertEqual(sent["min_len"], 5)  # 18 letters, at most 20 a second, 0.16 s a token
         self.torch.manual_seed.assert_called_with(40)
         self.assertEqual(engine.os.environ["CUDA_VISIBLE_DEVICES"], "GPU-1")
 
@@ -121,6 +129,7 @@ class EngineTests(unittest.TestCase):
         self.engine.speak(REQUEST)
         self.assertIs(self.torch.nn.Linear.__init__, before)
         self.assertTrue(self.engine.loaded)
+        self.assertIs(self.voxcpm2.load_file, shims.map_weights)
         self.engine.unload()
         self.assertFalse(self.engine.loaded)
         self.torch.cuda.empty_cache.assert_called_once()

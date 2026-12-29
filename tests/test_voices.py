@@ -13,6 +13,21 @@ class VoiceTests(unittest.TestCase):
             self.assertNotEqual(voices.load_voices()["cv-f1"].revision, first["cv-f1"].revision)
         with mock.patch.object(voices, "BUILT_IN", (("cv-f1", "Justyna", "Other words."),)):
             self.assertNotEqual(voices.load_voices()["cv-f1"].revision, first["cv-f1"].revision)
+        for language in voices.TRANSCRIPTS:
+            with (
+                self.subTest(language=language),
+                mock.patch.dict(voices.TRANSCRIPTS, {language: "Other words."}),
+            ):
+                self.assertNotEqual(
+                    voices.load_voices()["cv-f1"].revision, first["cv-f1"].revision
+                )
+
+    def test_every_voice_speaks_every_language_and_polish_by_default(self):
+        self.assertEqual(voices.DEFAULT_LANGUAGE, "pl")
+        for voice in voices.load_voices().values():
+            with self.subTest(voice=voice.id):
+                self.assertEqual(tuple(voice.samples), voices.LANGUAGES)
+                self.assertEqual(voice.samples["pl"].path, voices.FOLDER / f"{voice.id}.wav")
 
 
 if __name__ == "__main__":

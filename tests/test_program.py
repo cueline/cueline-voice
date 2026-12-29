@@ -33,7 +33,7 @@ class FakeEngine:
     def speak(self, request):
         settings = [request.speed, request.cfg, request.steps, request.seed]
         return json.dumps(
-            [request.voice.id, request.pieces, request.file_format, settings]
+            [request.voice.id, request.language, request.pieces, request.file_format, settings]
         ).encode()
 
 
@@ -132,8 +132,16 @@ class CommandTests(ProgramCase):
         self.assertEqual(code, 0)
         self.assertEqual(
             json.loads(target.read_bytes()),
-            ["cv-m1", [["Za\u017c\u00f3\u0142\u0107.", 0]], "flac", [1.1, 2.0, 10, 7000]],
+            ["cv-m1", "pl", [["Za\u017c\u00f3\u0142\u0107.", 0]], "flac", [1.1, 2.0, 10, 7000]],
         )
+
+    def test_say_sends_the_language(self):
+        self.start()
+        target = self.root / "out.wav"
+        code, _ = self.run_cli(
+            "say", "--voice", "cv-f1", "--language", "en-GB", "--out", str(target), text="Hi."
+        )
+        self.assertEqual((code, json.loads(target.read_bytes())[1]), (0, "en-GB"))
 
     def test_exit_codes(self):
         target, folder = str(self.root / "out.wav"), self.root / "folder.wav"
@@ -146,6 +154,7 @@ class CommandTests(ProgramCase):
             ["say"],
             ["nonsense"],
             ["say", "--voice", "cv-f1", "--out", "out.mp3"],
+            ["say", "--voice", "cv-f1", "--language", "xx", "--out", str(target)],
             ["check", "--characters", "0"],
             ["say", "--voice", "cv-f1", "--out", str(self.root / "missing" / "out.wav")],
             ["say", "--voice", "cv-f1", "--out", str(folder)],

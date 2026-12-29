@@ -32,6 +32,7 @@ audio { width: 100%; margin-top: 1rem }
 <h1>Cueline Voice</h1>
 <div id="fields">
   <label for="voice" data-t="voice"></label><select id="voice"></select>
+  <label for="language" data-t="language"></label><select id="language"></select>
   <label for="input" data-t="input"></label><textarea id="input" autocomplete="off" spellcheck="false" required aria-describedby="count"></textarea>
   <div class="count" id="count"></div>
   <details><summary data-t="settings"></summary><div id="settings"></div></details>
@@ -43,7 +44,7 @@ audio { width: 100%; margin-top: 1rem }
 <script nonce="CSP-NONCE">
 const TEXTS = {
   en: {
-    voice: "Voice", input: "Text to read", settings: "Settings", speed: "Speed", cfg: "Closeness to the voice", steps: "Quality steps",
+    voice: "Voice", language: "Language of the text", input: "Text to read", settings: "Settings", speed: "Speed", cfg: "Closeness to the voice", steps: "Quality steps",
     seed: "Seed", speak: "Generate speech", save: "Save file", ready: "Ready.", done: "Done.",
     working: "Generating speech. A long text can take several minutes.",
     loading: "Loading the speech model first, usually under a minute. Then the speech is generated.",
@@ -57,7 +58,7 @@ const TEXTS = {
     engine_failed: "Generating failed. Close other programs that use the graphics card and try again. If it keeps failing, a file may be damaged: close the program and run bootstrap.ps1 again.",
   },
   pl: {
-    voice: "Głos", input: "Tekst do przeczytania", settings: "Ustawienia", speed: "Tempo", cfg: "Zgodność z głosem", steps: "Kroki jakości",
+    voice: "Głos", language: "Język tekstu", input: "Tekst do przeczytania", settings: "Ustawienia", speed: "Tempo", cfg: "Zgodność z głosem", steps: "Kroki jakości",
     seed: "Ziarno", speak: "Wygeneruj mowę", save: "Zapisz plik", ready: "Gotowe do pracy.", done: "Gotowe.",
     working: "Generuję mowę. Długi tekst może zająć kilka minut.",
     loading: "Najpierw ładuję model mowy, zwykle krócej niż minutę. Potem powstanie nagranie.",
@@ -115,6 +116,9 @@ async function prepare() {
   if (code) await exchangeCode();
   const state = await health(), { voices } = await (await api("/v1/audio/voices")).json();
   for (const v of voices) $("voice").add(new Option(v.name, v.id));
+  const names = new Intl.DisplayNames(lang, { type: "language" });
+  for (const code of voices[0].languages) $("language").add(new Option(names.of(code), code));
+  $("language").value = lang === "pl" ? "pl" : "en-US";
   for (const [id, { min, max, step, default: value }] of Object.entries(state.settings)) {
     const label = document.createElement("label"), input = document.createElement("input");
     Object.assign(input, { id, type: "number", min, max, step, placeholder: value, title: `${min} – ${max}` });
@@ -134,12 +138,12 @@ $("speak").onclick = async () => {
   $("speak").disabled = true;
   try {
     show((await health()).loaded ? "working" : "loading");
-    const body = { input: $("input").value, voice: $("voice").value };
+    const body = { input: $("input").value, voice: $("voice").value, language: $("language").value };
     for (const field of $("settings").querySelectorAll("input")) if (field.value) body[field.id] = field.valueAsNumber;
     const audio = await (await api("/v1/audio/speech", body)).blob();
     URL.revokeObjectURL($("audio").src);
     $("audio").src = $("save").href = URL.createObjectURL(audio);
-    $("save").download = `${body.voice}.wav`;
+    $("save").download = `${body.voice}-${body.language}.wav`;
     $("result").hidden = false;
     show("done");
   } catch (code) { show(code, true); }

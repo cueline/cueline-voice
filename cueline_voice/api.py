@@ -24,7 +24,7 @@ from typing import Any
 from cueline_voice import SAMPLE_RATE, VERSION, connection, splitter
 from cueline_voice.check import Gpu
 from cueline_voice.speech import BusyError, Speaker, SpeechError, SpeechRequest
-from cueline_voice.voices import LANGUAGES, Voice
+from cueline_voice.voices import DEFAULT_LANGUAGE, Voice
 
 MAX_CHARACTERS = 4096
 MAX_BODY = 64 * 1024
@@ -311,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
                     {
                         "id": voice.id,
                         "name": voice.name,
-                        "languages": LANGUAGES,
+                        "languages": list(voice.samples),
                         "revision": voice.revision,
                         "sampleRate": SAMPLE_RATE,
                     }
@@ -336,6 +336,15 @@ class Handler(BaseHTTPRequestHandler):
         settings: Any = {name: _setting(name, body.get(name)) for name in SETTINGS}
         require(voice_id in self.server.voices, "No voice with this id.", "voice_not_found")
         voice = self.server.voices[voice_id]
+        language = body.get("language")
+        if language is None:
+            language = DEFAULT_LANGUAGE
+        elif language == "en":  # as in the voice list of 0.1.0
+            language = "en-US"
+        require(
+            isinstance(language, str) and language in voice.samples,
+            f"language must be one of {', '.join(voice.samples)}.",
+        )
         require(self.server.gpu, "No supported NVIDIA GPU was found.", "unsupported_device")
         require(
             self.server.installed(),
@@ -343,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
             "model_not_ready",
         )
 
-        request = SpeechRequest(voice, tuple(pieces), file_format, **settings)
+        request = SpeechRequest(voice, language, tuple(pieces), file_format, **settings)
         try:
             audio = self.server.speaker.speak(request, self._client_left)
         except BusyError:

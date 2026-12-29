@@ -17,7 +17,7 @@ from typing import Any
 from cueline_voice import api, check, connection, detect, launcher, mcp, models, setup
 from cueline_voice.data import DataInUseError, lock_data
 from cueline_voice.speech import Engine, Speaker
-from cueline_voice.voices import load_voices
+from cueline_voice.voices import LANGUAGES, load_voices
 
 NOT_INSTALLED = "Cueline Voice is not installed yet. Double-click cueline-voice.cmd."
 
@@ -95,7 +95,13 @@ def say(args: argparse.Namespace) -> None:
     settings = {name: getattr(args, name) for name in api.SETTINGS}
     audio = call(
         "/v1/audio/speech",
-        {"input": text, "voice": args.voice, "response_format": file_format} | settings,
+        {
+            "input": text,
+            "voice": args.voice,
+            "language": args.language,
+            "response_format": file_format,
+        }
+        | settings,
     )
     try:
         args.out.write_bytes(audio)
@@ -167,6 +173,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     command = commands.add_parser("say", help="speak text from stdin")
     command.set_defaults(run=say)
     command.add_argument("--voice", required=True)
+    command.add_argument("--language", choices=LANGUAGES, help="default: pl")
     command.add_argument("--out", type=Path, required=True, help="a .wav or .flac file")
     for name, limits in api.SETTINGS.items():
         command.add_argument(f"--{name}", type=type(limits.default))

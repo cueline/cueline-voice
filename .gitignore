@@ -4,3 +4,4 @@ __pycache__/
 *.wav
 *.flac
 !/voices/cv-*.wav
+!/voices/cv-*.flac

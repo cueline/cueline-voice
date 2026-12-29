@@ -1,5 +1,5 @@
 # Cueline Voice
-Text to speech on your own computer, in Polish and English, with twelve built-in synthetic voices. No account and no cloud: the network is used only to install the program. Use it from a page in your browser, from the command line, or from another program.
+Text to speech on your own computer, in seven languages, with twelve built-in synthetic voices. No account and no cloud: the network is used only to install the program. Use it from a page in your browser, from the command line, or from another program.
 
 | Sound | Voices |
 | --- | --- |
@@ -8,6 +8,8 @@ Text to speech on your own computer, in Polish and English, with twelve built-in
 | Young woman, young man | Martyna (`cv-f4`), Igor (`cv-m4`) |
 | Boy, girl | Henio (`cv-k1`), Marysia (`cv-k2`) |
 | Old man, old woman | Henryk (`cv-o1`), Jadwiga (`cv-o2`) |
+
+The voices speak Polish, American English, British English, German, French, Spanish, Italian and Russian. Each of the twelve characters keeps its name and sound and has a native-accent sample for each language. The accents were not checked by native speakers yet; tell us if one sounds wrong.
 
 ## Requirements
 - 64-bit Windows on an Intel or AMD processor, 16 GB of memory
@@ -26,7 +28,7 @@ The files are not signed, so Smart App Control in Windows 11, when it is on, may
 
 Your system Python and PATH stay unchanged; everything that is downloaded goes to `%LOCALAPPDATA%\CuelineVoice`. To use another folder, set the `CUELINE_VOICE_DATA` environment variable for every command and client. Other accounts on the computer can change files in a new folder directly under `C:\`; the installer warns about that.
 
-**Update:** close the program, replace the program folder with the new one and double-click `cueline-voice.cmd`. **Uninstall:** delete the program folder and the data folder.
+**Update:** close the program, replace the program folder with the new one and double-click `cueline-voice.cmd`. It asks about the download again, but takes only what is new or changed. **Uninstall:** delete the program folder and the data folder.
 
 ## Use
 For the other commands use `cueline-voice.exe`, which the installer puts in the data folder, for example `& "$env:LOCALAPPDATA\CuelineVoice\cueline-voice.exe" voices`:
@@ -35,7 +37,7 @@ For the other commands use `cueline-voice.exe`, which the installer puts in the 
 | --- | --- |
 | `serve [--port N] [--no-browser]` | Runs the program on a free port (safer than a fixed one) and shows its page; the same as no command |
 | `voices` | Lists the voices |
-| `say --voice ID --out FILE [--speed N] [--cfg N] [--steps N] [--seed N]` | Speaks UTF-8 text from stdin into a `.wav` or `.flac` file |
+| `say --voice ID --out FILE [--language CODE] [--speed N] [--cfg N] [--steps N] [--seed N]` | Speaks UTF-8 text from stdin into a `.wav` or `.flac` file |
 | `check [--characters 1800] [--json]` | Can this computer run it, and about how long will a text take |
 | `detect FILE` | Does an audio file carry the AI-generated mark; no graphics card is used |
 | `mcp` | The same computer check for AI assistants, as an MCP server over stdio |
@@ -82,6 +84,7 @@ The body of a speech request is a JSON object with a `Content-Length` header; ch
 | --- | --- |
 | `input` | Required, up to 4096 characters; very short stanzas are read one by one, up to 100 parts |
 | `voice` | Required, a voice id |
+| `language` | `pl` (default), `en-US`, `en-GB`, `de`, `fr`, `es`, `it` or `ru`; `en` means `en-US`. It chooses the accent. The text must already be in that language: nothing is translated |
 | `response_format` | `wav` (default) or `flac` |
 | `speed` | 0.7 to 1.3, default 1.0 |
 | `cfg` | Closeness to the voice, 1.0 to 3.0, default 2.0 |
@@ -89,7 +92,7 @@ The body of a speech request is a JSON object with a `Content-Length` header; ch
 | `seed` | 0 to 2147483647, default 7000; the same seed gives the same audio |
 
 - **Timeout:** use 30 minutes. Three requests can wait; the next one gets `busy`. A request that disconnects while waiting is dropped, but one that has started runs to the end.
-- **Cache:** the key must hold the voice id, its `revision`, the text, the format and every setting you send.
+- **Cache:** the key must hold the voice id, its `revision`, the `language`, the text, the format and every setting you send.
 - **Errors:** `{"error": {"code", "message"}}`. Decide by `code`: 400 `invalid_request`, `input_too_long`; 401 `unauthorized`; 403 `origin_not_allowed`; 404 `not_found`, `voice_not_found`; 405 `method_not_allowed`; 411 `length_required`; 413 `body_too_large`; 421 `host_not_allowed`; 500 `engine_failed`; 503 `busy` (with `Retry-After`), `model_not_ready`, `unsupported_device`. Requests that the HTTP library itself rejects have the code `invalid_request` with another 4xx status or 501.
 
 Example in C# (.NET 9 or later; `PostAsJsonAsync` does not work, because it sends a chunked body):
@@ -107,7 +110,7 @@ using var health = JsonDocument.Parse(await http.GetStringAsync($"{url}/health?n
 var proof = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(token), Encoding.UTF8.GetBytes(nonce)));
 if (health.RootElement.GetProperty("proof").GetString() != proof) throw new Exception("Not Cueline Voice.");
 http.DefaultRequestHeaders.Authorization = new("Bearer", token);
-var body = JsonSerializer.Serialize(new { input = "Hello there.", voice = "cv-f1" });
+var body = JsonSerializer.Serialize(new { input = "Hello there.", voice = "cv-f1", language = "en-US" });
 using var response = await http.PostAsync($"{url}/v1/audio/speech", new StringContent(body, Encoding.UTF8, "application/json"));
 if (!response.IsSuccessStatusCode) throw new Exception(await response.Content.ReadAsStringAsync());
 await File.WriteAllBytesAsync("hello.wav", await response.Content.ReadAsByteArrayAsync());
@@ -119,7 +122,7 @@ Do not use this program to impersonate a person, for fraud or for disinformation
 All twelve voices are synthetic: VoxCPM2 made them from text descriptions, and nobody was recorded. The names are made up: they point to no real person, and Henio and Marysia are not real children.
 
 ## AI marking
-Every file that the program creates says that it is AI-generated: in its comment field (IPTC `trainedAlgorithmicMedia`) and with an [AudioSeal](https://github.com/facebookresearch/audioseal) watermark in the speech, meant to be inaudible. This cannot be turned off; without the mark no audio is returned. Check any file with `cueline-voice.exe detect FILE`: the watermark survived MP3, a lower volume and cutting in our tests. Heavier editing can remove it, so a missing mark does not prove that a recording is real. The twelve samples in the `voices` folder are not marked.
+Every file that the program creates says that it is AI-generated: in its comment field (IPTC `trainedAlgorithmicMedia`) and with an [AudioSeal](https://github.com/facebookresearch/audioseal) watermark in the speech, meant to be inaudible. This cannot be turned off; without the mark no audio is returned. Check any file with `cueline-voice.exe detect FILE`: the watermark survived MP3, a lower volume and cutting in our tests. Heavier editing can remove it, so a missing mark does not prove that a recording is real. The samples in the `voices` folder are not marked.
 
 Anyone can check a file without this program and without an NVIDIA card:
 - **Comment:** look for `trainedAlgorithmicMedia` in the comment field of the WAV or FLAC file. Converting the file can remove it.
@@ -137,7 +140,7 @@ $uv = "$runtime\uv\uv.exe"
 & $uv run --locked mypy
 & $uv run --locked python -m unittest discover tests
 ```
-The file for a release is made from its commit: `git -c core.autocrlf=false archive --format=zip --prefix=cueline-voice-0.1.0/ -o cueline-voice-0.1.0.zip HEAD`.
+The file for a release is made from its commit: `git -c core.autocrlf=false archive --format=zip --prefix=cueline-voice-0.1.1/ -o cueline-voice-0.1.1.zip HEAD`.
 
 ## License
 The program and its voices: [MIT](LICENSE). Setup downloads other parts from their authors, each under its own license: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists them all. PyTorch comes with NVIDIA libraries under the [CUDA EULA](https://docs.nvidia.com/cuda/eula/index.html) and the [cuDNN license](https://docs.nvidia.com/cudnn/reference/eula).
