@@ -27,6 +27,7 @@ class SpeechRequest:
     """Checked input: every setting has a value."""
 
     voice: Voice
+    language: str
     pieces: tuple[tuple[str, float], ...]  # text, and seconds of pause after it
     file_format: str
     speed: float

@@ -15,11 +15,12 @@ from unittest import mock
 from cueline_voice import api
 from cueline_voice.check import Gpu
 from cueline_voice.speech import BusyError, SpeechError, SpeechRequest
-from cueline_voice.voices import Voice
+from cueline_voice.voices import Sample, Voice
 
 SPEECH, VOICES, EVIL = "/v1/audio/speech", "/v1/audio/voices", "https://evil.example"
 GPU = Gpu("Test GPU", 12227, "616.87", "8.9", "GPU-1")
-VOICE = Voice("cv-f1", "Justyna", "A purple badger values silence.", Path("cv-f1.wav"), "r1")
+SAMPLE = Sample(Path("cv-f1.wav"), "A purple badger values silence.")
+VOICE = Voice("cv-f1", "Justyna", {"pl": SAMPLE, "de": SAMPLE, "en-US": SAMPLE}, "r1")
 
 
 class FakeSpeaker:
@@ -305,10 +306,20 @@ class SpeechTests(ApiCase):
         self.assertEqual(
             self.speaker.calls,
             [
-                SpeechRequest(VOICE, pieces, "wav", speed=1.0, cfg=2.0, steps=10, seed=7000),
-                SpeechRequest(VOICE, pieces, "flac", **chosen),
+                SpeechRequest(VOICE, "pl", pieces, "wav", speed=1.0, cfg=2.0, steps=10, seed=7000),
+                SpeechRequest(VOICE, "pl", pieces, "flac", **chosen),
             ],
         )
+
+    def test_language_reaches_the_speaker_and_is_polish_when_not_given(self):
+        for fields in ({"language": "de"}, {"language": "en"}, {"language": None}, {}):
+            self.assertEqual(self.speak(**fields)[0], 200)
+        languages = [call.language for call in self.speaker.calls]
+        self.assertEqual(languages, ["de", "en-US", "pl", "pl"])
+
+    def test_voices_are_listed_with_their_languages(self):
+        listed = json.loads(self.request("GET", VOICES)[2])["voices"]
+        self.assertEqual([voice["languages"] for voice in listed], [["pl", "de", "en-US"]])
 
     def test_wrong_fields_are_rejected(self):
         for fields, code in (
@@ -325,6 +336,10 @@ class SpeechTests(ApiCase):
             ({"input": "\ud800"}, "invalid_request"),
             ({"voice": None}, "invalid_request"),
             ({"voice": ["cv-f1"]}, "invalid_request"),
+            ({"language": "xx"}, "invalid_request"),
+            ({"language": "fr"}, "invalid_request"),  # this voice has no French sample
+            ({"language": 0}, "invalid_request"),
+            ({"language": ["pl"]}, "invalid_request"),
             ({"input": "a" * 4097}, "input_too_long"),
             ({"input": "Hello there my friend.\n\n" * 101}, "input_too_long"),
             ({"voice": "../cv-f1"}, "voice_not_found"),

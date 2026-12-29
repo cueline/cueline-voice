@@ -19,7 +19,8 @@ AI_GENERATED = (
     "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
 )
 # The model can stop a short sentence early; min_len rules out what even fast speech cannot fit.
-MAX_LETTERS_PER_SECOND = 15.0
+# With a lower limit a fast speaker ends too soon, and the model fills the time with new words.
+MAX_LETTERS_PER_SECOND = 20.0
 # A take with a loud ending was cut mid-sound: retry with the next seed, keep the cleanest.
 TAIL_SECONDS = 0.16
 TRUNCATED_TAIL_RATIO = 0.35
@@ -78,7 +79,9 @@ class VoxCpmEngine:
         import torch
         from audioseal.loader import AudioSeal
         from voxcpm import VoxCPM
+        from voxcpm.model import voxcpm2
 
+        voxcpm2.load_file = shims.map_weights
         torch.backends.cudnn.benchmark = False
         torch.backends.cudnn.deterministic = True
         torch.use_deterministic_algorithms(True, warn_only=True)
@@ -111,6 +114,7 @@ class VoxCpmEngine:
     def _take(self, request: SpeechRequest, piece: str) -> np.ndarray:
         import torch
 
+        sample = request.voice.samples[request.language]
         tts = self._model.tts_model
         token_seconds = tts.patch_size * tts.chunk_size / tts._encode_sample_rate
         letters = sum(c.isalpha() for c in piece)
@@ -125,9 +129,9 @@ class VoxCpmEngine:
                     min_len=min_len,
                     cfg_value=request.cfg,
                     inference_timesteps=request.steps,
-                    reference_wav_path=str(request.voice.sample),
-                    prompt_wav_path=str(request.voice.sample),
-                    prompt_text=request.voice.transcript,
+                    reference_wav_path=str(sample.path),
+                    prompt_wav_path=str(sample.path),
+                    prompt_text=sample.transcript,
                 ),
                 dtype=np.float32,
             )

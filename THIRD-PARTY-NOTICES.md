@@ -7,7 +7,7 @@ None of the parts below are in this repository or in its zip file. Setup downloa
 | VoxCPM2 | 7936080b41163874f38610f46f438e2c0757f9fd | Apache-2.0 | https://huggingface.co/openbmb/VoxCPM2 |
 | AudioSeal | 3c19eba53390776cf2cc9ed5f6c9ac67ce72ecba | MIT | https://huggingface.co/facebook/audioseal |
 
-VoxCPM2 also made the twelve samples in the `voices` folder.
+VoxCPM2 also made all samples in the `voices` folder.
 
 ## Tools
 | Component | Version | License | Source |

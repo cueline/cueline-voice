@@ -6,7 +6,7 @@ from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent.parent / "voices"
 ENGINE_VERSION = 1  # raise it when the same request starts to sound different
-LANGUAGES = ("pl", "en")
+DEFAULT_LANGUAGE = "pl"
 
 CALM = (
     "Dzień dobry. Mówię spokojnie, wyraźnie i bez pośpiechu. Rano piję kawę i czytam "
@@ -18,6 +18,45 @@ GUIDE = (
     "wybieramy zadanie i sprawdzamy, co trzeba zrobić. To naprawdę proste, a jeśli coś "
     "pójdzie nie tak, zawsze można spróbować jeszcze raz."
 )
+ENGLISH = (
+    "Hello there. Today I'll show you how it all works. First we open the program, "
+    "then we choose a task and check what has to be done. It really is quite "
+    "simple, and if something goes wrong, you can always start over."
+)
+# What the samples in the other languages say; the Polish words stand next to each voice.
+TRANSCRIPTS = {
+    "en-US": ENGLISH,
+    "en-GB": ENGLISH,
+    "de": (
+        "Guten Tag. Heute zeige ich Ihnen, wie das alles funktioniert. Zuerst öffnen "
+        "wir das Programm, dann wählen wir eine Aufgabe und prüfen, was zu tun ist. "
+        "Das ist wirklich einfach, und wenn etwas schiefgeht, können Sie jederzeit neu "
+        "anfangen."
+    ),
+    "fr": (
+        "Bonjour. Aujourd'hui, je vais vous montrer comment tout cela fonctionne. "
+        "D'abord, nous ouvrons le programme, puis nous choisissons une tâche et nous "
+        "vérifions ce qu'il faut faire. C'est vraiment simple, et si quelque chose se "
+        "passe mal, vous pouvez toujours recommencer."
+    ),
+    "es": (
+        "Buenos días. Hoy les voy a mostrar cómo funciona todo. Primero abrimos el "
+        "programa, luego elegimos una tarea y comprobamos lo que hay que hacer. Es "
+        "realmente sencillo, y si algo sale mal, siempre se puede volver a empezar."
+    ),
+    "it": (
+        "Buongiorno. Oggi vi mostro come funziona tutto. Prima apriamo il programma, "
+        "poi scegliamo un'attività e controlliamo che cosa bisogna fare. È davvero "
+        "semplice, e se qualcosa va storto, si può sempre ricominciare."
+    ),
+    "ru": (
+        "Добрый день. Сегодня я покажу, как всё это работает. Сначала мы открываем "
+        "программу, потом выбираем задачу и проверяем, что нужно сделать. Это "
+        "действительно просто, а если что-то пойдёт не так, всегда можно начать "
+        "сначала."
+    ),
+}
+LANGUAGES = (DEFAULT_LANGUAGE, *TRANSCRIPTS)
 BUILT_IN = (
     ("cv-f1", "Justyna", CALM),
     ("cv-f2", "Sylwia", CALM),
@@ -35,22 +74,31 @@ BUILT_IN = (
 
 
 @dataclass(frozen=True, slots=True)
+class Sample:
+    """A recording that the model imitates, accent included, and the words in it."""
+
+    path: Path
+    transcript: str
+
+
+@dataclass(frozen=True, slots=True)
 class Voice:
-    """A sample, the words in it, and a revision for caches."""
+    """One character with a sample for each language, and a revision for caches."""
 
     id: str
     name: str
-    transcript: str
-    sample: Path
-    revision: str  # changes with the sound
+    samples: dict[str, Sample]
+    revision: str  # changes with the sound in any language
 
 
 def load_voices() -> dict[str, Voice]:
     voices = {}
     for voice_id, name, transcript in BUILT_IN:
-        sample = FOLDER / f"{voice_id}.wav"
-        content = f"{ENGINE_VERSION}\n{transcript}\n".encode() + sample.read_bytes()
-        voices[voice_id] = Voice(
-            voice_id, name, transcript, sample, hashlib.sha256(content).hexdigest()
-        )
+        samples = {DEFAULT_LANGUAGE: Sample(FOLDER / f"{voice_id}.wav", transcript)}
+        for language, words in TRANSCRIPTS.items():
+            samples[language] = Sample(FOLDER / f"{voice_id}.{language}.flac", words)
+        digest = hashlib.sha256(f"{ENGINE_VERSION}\n".encode())
+        for language, sample in samples.items():
+            digest.update(f"{language}\n{sample.transcript}\n".encode() + sample.path.read_bytes())
+        voices[voice_id] = Voice(voice_id, name, samples, digest.hexdigest())
     return voices

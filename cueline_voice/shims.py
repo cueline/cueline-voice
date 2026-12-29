@@ -9,6 +9,7 @@ Any other attribute raises, so a hidden use cannot pass silently.
 
 import contextlib
 import importlib.machinery
+import json
 import os
 import sys
 import types
@@ -33,6 +34,31 @@ def _load(path: str, sr: int, mono: bool = True) -> tuple[Any, int]:
     if rate != sr:
         y = soxr.resample(y, rate, sr, quality="HQ")
     return np.ascontiguousarray(y, dtype=np.float32), sr
+
+
+def map_weights(path: str, device: str = "cpu") -> dict[str, Any]:
+    """Read a .safetensors file through a read-only mapping.
+
+    The loader of safetensors maps it for writing, so Windows reserves memory for the whole file
+    (4.6 GB), and the program crashes without an error when that much is not free.
+    """
+    import numpy as np
+    import torch
+
+    data = np.memmap(path, mode="r")
+    start = 8 + int.from_bytes(data[:8].tobytes(), "little")
+    header = json.loads(data[8:start].tobytes())
+    header.pop("__metadata__", None)
+    types = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32}
+    return {
+        name: torch.frombuffer(
+            data[start + item["data_offsets"][0] : start + item["data_offsets"][1]],
+            dtype=types[item["dtype"]],
+        )
+        .reshape(item["shape"])
+        .to(device)
+        for name, item in header.items()
+    }
 
 
 @contextlib.contextmanager
